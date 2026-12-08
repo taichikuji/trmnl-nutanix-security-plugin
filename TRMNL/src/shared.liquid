@@ -49,7 +49,8 @@
 
 {% capture qr_footer %}
   {% if view == 'full' and portal_url != blank %}
-    <div class="flex flex--row flex--right w--full pt--1 no-shrink" data-ns-footer>
+    <div class="flex flex--row flex--right flex--center-y gap--small w--full pt--1 no-shrink" data-ns-footer>
+      <span class="label label--base lg:label--large text--bold no-shrink" data-ns-caption>View full table</span>
       <div class="flex no-shrink nutanix-qr" role="img" aria-label="QR code for the Nutanix {{ heading | downcase }} table" data-ns-qr>
         {{ portal_url | qr_code: 3, 'l' }}
       </div>
@@ -62,19 +63,25 @@
   .nutanix-view { --nutanix-qr-width: calc(68px * var(--ui-scale)); }
   .screen--lg .nutanix-view { --nutanix-qr-width: calc(74px * var(--ui-scale)); }
   .nutanix-qr { width: var(--nutanix-qr-width); }
-  /* Reserve the QR's height so the framework measures only the space available to data rows. */
-  .nutanix-table-with-qr { padding-block-end: calc(var(--nutanix-qr-width) + 4px * var(--ui-scale)); }
-  .nutanix-table-with-qr .table { position: relative; }
-  .nutanix-table-with-qr .table tr[data-table-overflow-label] {
-    position: absolute;
-    inset-inline-end: calc(var(--nutanix-qr-width) + var(--gap-small));
-    inset-block-start: calc(100% + var(--nutanix-qr-width) / 2 + 4px * var(--ui-scale));
-    transform: translateY(-50%);
+  .nutanix-flow {
+    --nutanix-columns: minmax(0, 1fr) calc(112px * var(--ui-scale)) calc(96px * var(--ui-scale)) calc(112px * var(--ui-scale));
   }
-  .nutanix-table-with-qr [data-table-overflow-label] .label {
-    color: inherit;
-    font: var(--label-font-weight) var(--label-font-size)/var(--label-line-height) var(--label-font-family);
+  .nutanix-flow--nxvd {
+    --nutanix-columns: minmax(0, 1fr) calc(128px * var(--ui-scale)) calc(192px * var(--ui-scale)) calc(48px * var(--ui-scale)) calc(112px * var(--ui-scale));
   }
+  .screen--portrait .nutanix-flow--nxvd {
+    --nutanix-columns: minmax(0, 1fr) calc(76px * var(--ui-scale)) calc(92px * var(--ui-scale)) calc(46px * var(--ui-scale)) calc(112px * var(--ui-scale));
+  }
+  .nutanix-flow :is(.nutanix-flow-head, .nutanix-flow-row.item) {
+    display: grid;
+    grid-template-columns: var(--nutanix-columns);
+    align-items: center;
+    border-bottom: 1px dotted currentColor;
+    line-height: normal;
+  }
+  .nutanix-flow-head { height: var(--table-small-thead-height); }
+  .nutanix-flow-row.item { height: calc(var(--table-small-tbody-height) - 2px * var(--ui-scale)); }
+  .nutanix-flow-row.item::after { content: none; }
   .nutanix-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nutanix-headline {
     max-block-size: 2lh;
@@ -133,88 +140,94 @@
         </article>
 
         {% if records.size > 1 %}
-          <section class="w--full w--min-0 grow basis--0 h--min-0 {% if view == 'full' and portal_url != blank %}nutanix-table-with-qr{% endif %} {% if view == 'quadrant' %}hidden lg:block{% elsif view == 'half_horizontal' %}landscape:h--full{% endif %}" aria-label="{{ table_heading }}">
-            <div class="h--full">
-              <table class="table nutanix-table w--full {% if compact or view == 'full' %}table--small{% endif %}" data-table-limit="true">
-                <thead>
-                  <tr>
-                    <th scope="col"><span class="label label--base text--bold">{% if view == 'full' and current_mode == 'advisories' %}Summary{% else %}{{ table_heading }}{% endif %}</span></th>
-                    {% if view == 'full' %}
-                      {% if current_mode == 'nxvd' %}
-                        <th scope="col" class="w--20 landscape:w--32 lg:w--36"><span class="label label--base text--bold">Product</span></th>
-                        <th scope="col" class="w--24 landscape:w--48 lg:w--56 lg:landscape:w--72"><span class="label label--base text--bold">Fixed in</span></th>
-                      {% else %}
-                        <th scope="col" class="w--28 lg:w--32"><span class="label label--base text--bold">Published</span></th>
-                      {% endif %}
-                    {% endif %}
-                    {% if current_mode == 'nxvd' %}
-                      {% comment %}Keep the column at zero width on small views so the overflow row can span it.{% endcomment %}
-                      <th scope="col" class="text--right {% if view == 'full' %}w--12{% else %}w--0 lg:w--12{% endif %}"><span class="label label--base text--bold pr--2 {{ score_visibility }}">CVSS</span></th>
-                    {% elsif view == 'full' %}
-                      <th scope="col" class="w--20 landscape:w--24"><span class="label label--base text--bold">Advisory</span></th>
-                    {% endif %}
-                    <th scope="col" class="text--right {{ severity_width }}">
-                      <span class="label label--base text--bold">Severity</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for entry in records offset: 1 limit: 30 %}
-                    {% assign severity = entry.severity | default: entry.criticality | default: 'Unrated' %}
-                    {% assign details = entry.product %}
-                    {% unless current_mode == 'nxvd' %}
-                      {% assign details = entry.date | date: '%b %-d, %Y' %}
-                    {% endunless %}
-                    <tr data-ns-row>
-                      <td>
-                        <div class="label label--base block pr--2 text--bold nutanix-line">{% render 'nutanix_subject', entry: entry, mode: current_mode %}</div>
-                        {% if view == 'half_vertical' %}
-                          <div class="label label--base block pr--2 nutanix-line">
-                            {{ details | escape }}
-                          </div>
-                        {% endif %}
-                      </td>
-                      {% if view == 'full' %}
-                        <td>
-                          <div class="label label--base block pr--2 nutanix-line">{{ details | escape }}</div>
-                        </td>
-                        {% if current_mode == 'nxvd' %}
-                          <td><div class="label label--base block pr--2 nutanix-line">{{ entry.fixed | escape }}</div></td>
-                        {% endif %}
-                      {% endif %}
-                      {% if current_mode == 'nxvd' %}
-                        <td class="text--right"><span class="label label--base text--bold pr--2 {{ score_visibility }}">{{ entry.cvss | escape }}</span></td>
-                      {% elsif view == 'full' %}
-                        <td><span class="label label--base block pr--2 nutanix-line">#{{ entry.advisoryNumber | escape }}</span></td>
-                      {% endif %}
-                      <td class="text--right">
-                        <div class="flex flex--row flex--right flex--center-y">
-                          <span class="label label--base nutanix-line w--min-0 {% if severity == 'Critical' %}label--filled{% else %}label--outline{% endif %}">{{ severity | escape }}</span>
-                        </div>
-                      </td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-              {% if qr_footer != blank %}
-                <script>
-                  (() => {
-                    const body = document.currentScript.previousElementSibling.tBodies[0];
-                    const formatOverflow = () => {
-                      const label = body.querySelector('[data-table-overflow-label] .label');
-                      if (!label) return;
-                      const hidden = body.querySelectorAll('[data-hidden-by-table-overflow]').length;
-                      const text = `+${hidden} more`;
-                      if (label.textContent !== text) label.textContent = text;
-                    };
-                    new MutationObserver(formatOverflow).observe(body, { childList: true, subtree: true });
-                    formatOverflow();
-                  })();
-                </script>
+          {% if view == 'full' %}
+            {% assign row_tag = 'div' %}
+            {% assign heading_tag = 'div' %}
+            {% assign cell_tag = 'div' %}
+          {% else %}
+            {% assign row_tag = 'tr' %}
+            {% assign heading_tag = 'th' %}
+            {% assign cell_tag = 'td' %}
+          {% endif %}
+          {% capture table_header %}
+            <{{ row_tag }}{% if view == "full" %} class="nutanix-flow-head w--full no-shrink" role="row"{% endif %}>
+              <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %}><span class="label label--base text--bold">{% if view == 'full' and current_mode == 'advisories' %}Summary{% else %}{{ table_heading }}{% endif %}</span></{{ heading_tag }}>
+              {% if view == 'full' %}
+                {% if current_mode == 'nxvd' %}
+                  <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="w--20 landscape:w--32 lg:w--36"><span class="label label--base text--bold">Product</span></{{ heading_tag }}>
+                  <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="w--24 landscape:w--48 lg:w--56 lg:landscape:w--72"><span class="label label--base text--bold">Fixed in</span></{{ heading_tag }}>
+                {% else %}
+                  <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="w--28 lg:w--32"><span class="label label--base text--bold">Published</span></{{ heading_tag }}>
+                {% endif %}
               {% endif %}
+              {% if current_mode == 'nxvd' %}
+                {% comment %}Keep the column at zero width on small views so the overflow row can span it.{% endcomment %}
+                <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="text--right {% if view == 'full' %}w--12{% else %}w--0 lg:w--12{% endif %}"><span class="label label--base text--bold pr--2 {{ score_visibility }}">CVSS</span></{{ heading_tag }}>
+              {% elsif view == 'full' %}
+                <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="w--20 landscape:w--24"><span class="label label--base text--bold">Advisory</span></{{ heading_tag }}>
+              {% endif %}
+              <{{ heading_tag }} {% if view == "full" %}role="columnheader"{% else %}scope="col"{% endif %} class="text--right {{ severity_width }}">
+                <span class="label label--base text--bold">Severity</span>
+              </{{ heading_tag }}>
+            </{{ row_tag }}>
+          {% endcapture %}
+          {% capture table_rows %}
+            {% for entry in records offset: 1 limit: 30 %}
+              {% assign severity = entry.severity | default: entry.criticality | default: 'Unrated' %}
+              {% assign details = entry.product %}
+              {% unless current_mode == 'nxvd' %}
+                {% assign details = entry.date | date: '%b %-d, %Y' %}
+              {% endunless %}
+              <{{ row_tag }} data-ns-row{% if view == "full" %} class="item nutanix-flow-row gap--none p--0 w--full no-shrink" role="row"{% endif %}>
+                <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}>
+                  <div class="label label--base block pr--2 text--bold nutanix-line">{% render 'nutanix_subject', entry: entry, mode: current_mode %}</div>
+                  {% if view == 'half_vertical' %}
+                    <div class="label label--base block pr--2 nutanix-line">
+                      {{ details | escape }}
+                    </div>
+                  {% endif %}
+                </{{ cell_tag }}>
+                {% if view == 'full' %}
+                  <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}>
+                    <div class="label label--base block pr--2 nutanix-line">{{ details | escape }}</div>
+                  </{{ cell_tag }}>
+                  {% if current_mode == 'nxvd' %}
+                    <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><div class="label label--base block pr--2 nutanix-line">{{ entry.fixed | escape }}</div></{{ cell_tag }}>
+                  {% endif %}
+                {% endif %}
+                {% if current_mode == 'nxvd' %}
+                  <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %} class="text--right"><span class="label label--base text--bold pr--2 {{ score_visibility }}">{{ entry.cvss | escape }}</span></{{ cell_tag }}>
+                {% elsif view == 'full' %}
+                  <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><span class="label label--base block pr--2 nutanix-line">#{{ entry.advisoryNumber | escape }}</span></{{ cell_tag }}>
+                {% endif %}
+                <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %} class="text--right">
+                  <div class="flex flex--row flex--right flex--center-y">
+                    <span class="label label--base nutanix-line w--min-0 {% if severity == 'Critical' %}label--filled{% else %}label--outline{% endif %}">{{ severity | escape }}</span>
+                  </div>
+                </{{ cell_tag }}>
+              </{{ row_tag }}>
+            {% endfor %}
+          {% endcapture %}
+          {% if view == 'full' %}
+            <section class="flex flex--col flex--top gap--none w--full grow basis--0 h--min-0" aria-label="{{ table_heading }}">
+              <div class="flex flex--col flex--top gap--none w--full grow h--min-0">
+                <div class="nutanix-flow nutanix-flow--{{ current_mode }} flex flex--col flex--top gap--none w--full" data-overflow="true" data-overflow-counter="true" role="table" aria-label="{{ table_heading }}">
+                  {{ table_header }}
+                  {{ table_rows }}
+                </div>
+              </div>
               {{ qr_footer }}
-            </div>
-          </section>
+            </section>
+          {% else %}
+            <section class="w--full w--min-0 grow basis--0 h--min-0 {% if view == 'quadrant' %}hidden lg:block{% elsif view == 'half_horizontal' %}landscape:h--full{% endif %}" aria-label="{{ table_heading }}">
+              <div class="h--full">
+                <table class="table nutanix-table w--full {% if compact %}table--small{% endif %}" data-table-limit="true">
+                  <thead>{{ table_header }}</thead>
+                  <tbody>{{ table_rows }}</tbody>
+                </table>
+              </div>
+            </section>
+          {% endif %}
         {% else %}
           {{ qr_footer }}
         {% endif %}

@@ -69,11 +69,13 @@ RSpec.describe 'Nutanix Security layouts' do
           expect(screen.has_css?('[data-ns-qr] svg.qr-code')).to eq(view == 'full')
           expect(screen).to have_no_css('[data-ns-mast] svg.qr-code')
           if view == 'full'
+            expect(screen).to have_css('[data-ns-footer] [data-ns-caption]', text: 'View full table', exact_text: true)
             expect(screen).to have_qr_code(screen.result.data.fetch('portal_url'))
             width = device_name.start_with?('x') ? 133.2 : 68
             expect(screen.box('[data-ns-qr] svg.qr-code').width).to be_within(0.1).of(width)
           end
-          expect(screen.all('table[data-table-limit="true"]', visible: :all).size).to eq(count > 1 ? 1 : 0)
+          expected_table = view == 'full' ? '[data-overflow-counter="true"]' : 'table[data-table-limit="true"]'
+          expect(screen.all(expected_table, visible: :all).size).to eq(count > 1 ? 1 : 0)
           expect(screen.result.requests.size).to eq(1)
           expect(screen).to have_css('[data-ns-lead] [data-ns-subject]', text: label) if count.positive?
 
@@ -107,39 +109,40 @@ RSpec.describe 'Nutanix Security layouts' do
               const mastBox = mast.getBoundingClientRect();
               const heading = mast.querySelector('[data-ns-heading]');
               const lead = document.querySelector('[data-ns-lead]')?.getBoundingClientRect();
-              const table = document.querySelector('table');
+              const table = document.querySelector('table, [role=table]');
               const tableBox = table?.getBoundingClientRect();
               const beside = Boolean(tableBox && lead && tableBox.left >= lead.right - 1);
               const rows = [...document.querySelectorAll('[data-ns-row]')].filter(row => row.getClientRects().length);
-              const counter = table?.querySelector('[data-table-overflow-label]');
+              const counter = table?.querySelector('[data-table-overflow-label], [data-overflow-label]');
               const countBox = counter?.getBoundingClientRect();
-              const footer = document.querySelector('[data-ns-footer]')?.getBoundingClientRect();
+              const caption = document.querySelector('[data-ns-caption]')?.getBoundingClientRect();
               const qr = document.querySelector('[data-ns-qr]')?.getBoundingClientRect();
-              const boxes = [...document.querySelectorAll('table, [data-ns-lead], [data-ns-footer], [data-table-overflow-label]')]
+              const boxes = [...document.querySelectorAll('table, [role=table], [data-ns-lead], [data-ns-footer], [data-table-overflow-label], [data-overflow-label]')]
                 .filter(element => element.getClientRects().length)
                 .map(element => element.getBoundingClientRect());
               const cellOverflow = rows.some(row => [...row.querySelectorAll('.nutanix-line')].some(element => {
                 if (!element.getClientRects().length) return false;
-                return element.getBoundingClientRect().right > element.closest('td').getBoundingClientRect().right + 1;
+                return element.getBoundingClientRect().right > element.closest('td, [role=cell]').getBoundingClientRect().right + 1;
               }));
-              const severityClipped = rows.some(row => [...row.querySelectorAll('td:last-child .nutanix-line')].some(
+              const severityClipped = rows.some(row => [...row.querySelectorAll(':is(td, [role=cell]):last-child .nutanix-line')].some(
                 label => label.scrollWidth > label.clientWidth + 1
               ));
-              const fontSizes = new Set(Array.from(table?.querySelectorAll('thead .label, [data-ns-row] .label') ?? [])
+              const fontSizes = new Set(Array.from(table?.querySelectorAll('thead .label, [role=columnheader] .label, [data-ns-row] .label') ?? [])
                 .filter(element => element.getClientRects().length)
                 .map(element => getComputedStyle(element).fontSize));
               return {
                 tableFontSizes: fontSizes.size,
-                stackedMetadata: Boolean(rows[0]?.querySelector('td:first-child > :nth-child(2)')?.getClientRects().length),
+                stackedMetadata: Boolean(rows[0]?.querySelector(':is(td, [role=cell]):first-child > :nth-child(2)')?.getClientRects().length),
                 rows: rows.length,
                 renderedRows: document.querySelectorAll('[data-ns-row]').length,
                 counter: counter?.textContent.trim(),
                 headerInset: mastBox.top - document.querySelector('.screen').getBoundingClientRect().top,
                 leadGap: lead ? lead.top - mastBox.bottom : null,
                 qrGap: tableBox && qr ? qr.top - tableBox.bottom : null,
-                footerGap: tableBox && footer ? Math.abs(footer.top - tableBox.bottom) : 0,
-                countBesideQr: !countBox || !qr || (countBox.right <= qr.left &&
-                  countBox.top >= qr.top - 1 && countBox.bottom <= qr.bottom + 1),
+                countAboveQr: !countBox || !qr || countBox.bottom <= qr.top,
+                captionBesideQr: !qr || (Boolean(caption) && caption.right < qr.left &&
+                  caption.top >= qr.top && caption.bottom <= qr.bottom),
+                qrPinned: !qr || Math.abs(qr.bottom - contentBottom) <= 1,
                 unusedHeight: table ? table.parentElement.getBoundingClientRect().bottom - tableBox.bottom : 0,
                 rowHeight: rows[0]?.getBoundingClientRect().height,
                 cellOverflow,
@@ -148,11 +151,11 @@ RSpec.describe 'Nutanix Security layouts' do
                 clipped: boxes.some(box => box.top < frame.top - 1 || box.bottom > contentBottom + 1 ||
                                           box.left < frame.left - 1 || box.right > frame.right + 1),
                 beside,
-                rightGap: rows.length ? Math.abs(tableBox.right - table.querySelector('th:last-child').getBoundingClientRect().right) : 0,
+                rightGap: rows.length ? Math.abs(tableBox.right - table.querySelector(':is(th, [role=columnheader]):last-child').getBoundingClientRect().right) : 0,
                 gutterDifference: rows.length && !beside ? Math.max(
                   Math.abs(tableBox.left - mastBox.left), Math.abs(tableBox.right - mastBox.right)
                 ) : 0,
-                headers: Array.from(table?.querySelectorAll('th .label') ?? [])
+                headers: Array.from(table?.querySelectorAll(':is(th, [role=columnheader]) .label') ?? [])
                   .filter(cell => cell.getClientRects().length)
                   .map(cell => cell.textContent.trim())
               };
@@ -165,13 +168,16 @@ RSpec.describe 'Nutanix Security layouts' do
           expect(geometry['tableFontSizes']).to be <= 1
           expect(geometry['rightGap']).to be <= 1
           expect(geometry['gutterDifference']).to be <= 1
-          expect(geometry['footerGap']).to be <= 1
-          expect(geometry['countBesideQr']).to be(true)
+          expect(geometry['countAboveQr']).to be(true)
+          expect(geometry['captionBesideQr']).to be(true)
           if view == 'full'
             scale = device_name.start_with?('x') ? 1.8 : 1
             expect(geometry['headerInset']).to be_within(1).of(10 * scale)
             expect(geometry['leadGap']).to be_within(1).of(8 * scale) if count.positive?
-            expect(geometry['qrGap']).to be_within(1).of(4 * scale) if count > 1
+            if count > 1
+              expect(geometry['qrGap']).to be >= 4 * scale - 1
+              expect(geometry['qrPinned']).to be(true)
+            end
           end
           remaining = (count - 1).clamp(0, 30)
           expect(geometry['renderedRows']).to eq(remaining)
@@ -183,28 +189,25 @@ RSpec.describe 'Nutanix Security layouts' do
             expect(geometry['rows']).to be_between(1, remaining)
             hidden = remaining - geometry['rows']
             if hidden.positive?
-              if view == 'full'
-                expect(geometry['counter']).to eq("+#{hidden} more")
-              else
-                expect(geometry['counter']).to match(/\Aand #{hidden} more\z/i)
-              end
+              expect(geometry['counter']).to match(/\Aand #{hidden} more\z/i)
               expect(geometry['unusedHeight']).to be < geometry['rowHeight'] + 1
             else
               expect(geometry['counter']).to be_nil
             end
           end
+          cell = view == 'full' ? '[role="cell"]' : 'td'
           if count > 1 && view == 'full'
             expect(geometry['stackedMetadata']).to be(false)
             expect(geometry['beside']).to be(false)
             if mode == 'advisories'
               expect(geometry['headers']).to eq(%w[Summary Published Advisory Severity])
-              expect(screen).to have_no_css('[data-ns-row] td:nth-child(2)', text: /#/)
-              expect(screen).to have_css('[data-ns-row] td:nth-child(3) > span',
+              expect(screen).to have_no_css("[data-ns-row] #{cell}:nth-child(2)", text: /#/)
+              expect(screen).to have_css("[data-ns-row] #{cell}:nth-child(3) > span",
                                          text: advisory_sort == 'criticality' ? '#0018' : '#0019', exact_text: true)
             else
               expect(geometry['headers']).to eq(['Released fixes', 'Product', 'Fixed in', 'CVSS', 'Severity'])
-              expect(screen).to have_css('[data-ns-row] td:nth-child(2) > div', text: 'AOS', exact_text: true)
-              expect(screen).to have_css('[data-ns-row] td:nth-child(3) > div',
+              expect(screen).to have_css("[data-ns-row] #{cell}:nth-child(2) > div", text: 'AOS', exact_text: true)
+              expect(screen).to have_css("[data-ns-row] #{cell}:nth-child(3) > div",
                                          text: 'aos.7.6, aos.7.5.0.2, aos.7.3.1.8', exact_text: true)
             end
           end
@@ -213,7 +216,7 @@ RSpec.describe 'Nutanix Security layouts' do
             expect(geometry['headers'].last).to eq('Severity')
             if mode == 'nxvd' && (view == 'full' || device_name.start_with?('x'))
               expect(geometry['headers'].last(2)).to eq(%w[CVSS Severity])
-              expect(screen).to have_css('[data-ns-row] td:nth-last-child(2)', text: '9.8')
+              expect(screen).to have_css("[data-ns-row] #{cell}:nth-last-child(2)", text: '9.8')
             end
           end
 
