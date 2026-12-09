@@ -236,7 +236,7 @@ RSpec.describe 'Nutanix Security layouts' do
     ['og', 'half_horizontal'], ['x-portrait', 'half_vertical'],
     ['x-portrait', 'quadrant'], ['x-portrait', 'full'], ['x-portrait', 'quadrant', true]
   ].each do |device_name, view, extreme|
-    it "keeps the #{extreme ? 'truncated' : 'complete'} lead headline and date on #{device_name} #{view}" do
+    it "clamps the #{extreme ? 'extra-long' : 'reported'} headline without hiding the date on #{device_name} #{view}" do
       summary = extreme ? ([headline] * 5).join(' ') : headline
       advisory = advisories.last.merge(advisoryNumber: '0067', date: 'Dec 9, 2026', summary: summary)
       mocks = { "GET #{advisories_url}" => { json: { content: { body: advisories + [advisory] } } } }
@@ -247,13 +247,17 @@ RSpec.describe 'Nutanix Security layouts' do
           const title = document.querySelector('[data-ns-subject]');
           const meta = title.nextElementSibling;
           return {
-            title: title.innerText,
+            title: title.innerText, original: title.dataset.clampOriginal,
             clipped: title.scrollHeight > title.clientHeight + 3,
             dateVisible: meta.getBoundingClientRect().bottom <= document.querySelector('.view').getBoundingClientRect().bottom
           };
         })()
       JS
-      expect(geometry['title']).to(extreme ? match(/(?:\.{3}|…)\z/) : eq(headline))
+      expect(geometry['original']).to eq(summary)
+      expect(geometry['title']).to match(/(?:\.{3}|…)\z/)
+      unless extreme || view == 'full'
+        expect(geometry['title']).to match(/\AKVM x86 Unconditionally Reset\s*(?:\.{3}|…)\z/)
+      end
       expect(geometry['clipped']).to be(false)
       expect(geometry['dateVisible']).to be(true)
       expect(screen).to have_text('Dec 9, 2026 · SA #0067')
