@@ -120,12 +120,12 @@ RSpec.describe 'Nutanix Security layouts' do
               const boxes = [...document.querySelectorAll('table, [role=table], [data-ns-lead], [data-ns-footer], [data-table-overflow-label], [data-overflow-label]')]
                 .filter(element => element.getClientRects().length)
                 .map(element => element.getBoundingClientRect());
-              const cellOverflow = rows.some(row => [...row.querySelectorAll('.nutanix-line')].some(element => {
+              const cellOverflow = rows.some(row => [...row.querySelectorAll('[data-clamp="1"]')].some(element => {
                 if (!element.getClientRects().length) return false;
                 return element.getBoundingClientRect().right > element.closest('td, [role=cell]').getBoundingClientRect().right + 1;
               }));
-              const severityClipped = rows.some(row => [...row.querySelectorAll(':is(td, [role=cell]):last-child .nutanix-line')].some(
-                label => label.scrollWidth > label.clientWidth + 1
+              const severityClipped = rows.some(row => [...row.querySelectorAll(':is(td, [role=cell]):last-child .label')].some(
+                label => label.scrollWidth > label.clientWidth + 1 || label.textContent !== label.dataset.clampOriginal
               ));
               const fontSizes = new Set(Array.from(table?.querySelectorAll('thead .label, [role=columnheader] .label, [data-ns-row] .label') ?? [])
                 .filter(element => element.getClientRects().length)
@@ -207,8 +207,10 @@ RSpec.describe 'Nutanix Security layouts' do
             else
               expect(geometry['headers']).to eq(['Released fixes', 'Product', 'Fixed in', 'CVSS', 'Severity'])
               expect(screen).to have_css("[data-ns-row] #{cell}:nth-child(2) > div", text: 'AOS', exact_text: true)
-              expect(screen).to have_css("[data-ns-row] #{cell}:nth-child(3) > div",
-                                         text: 'aos.7.6, aos.7.5.0.2, aos.7.3.1.8', exact_text: true)
+              expect(screen).to have_css(
+                "[data-ns-row] #{cell}:nth-child(3) > [data-clamp-original='aos.7.6, aos.7.5.0.2, aos.7.3.1.8']",
+                text: /\Aaos\.7\.6(?:, aos\.7\.5\.0\.2, aos\.7\.3\.1\.8|.*(?:\.{3}|…))\z/
+              )
             end
           end
           if geometry['rows'].positive?
@@ -226,6 +228,35 @@ RSpec.describe 'Nutanix Security layouts' do
           image.write("_build/previews/#{scenario}-#{device_name}-#{view}.png")
         end
       end
+    end
+  end
+
+  headline = 'KVM x86 Unconditionally Reset MMU Context when Emulating INIT December 2026'
+  [
+    ['og', 'half_horizontal'], ['x-portrait', 'half_vertical'],
+    ['x-portrait', 'quadrant'], ['x-portrait', 'full'], ['x-portrait', 'quadrant', true]
+  ].each do |device_name, view, extreme|
+    it "keeps the #{extreme ? 'truncated' : 'complete'} lead headline and date on #{device_name} #{view}" do
+      summary = extreme ? ([headline] * 5).join(' ') : headline
+      advisory = advisories.last.merge(advisoryNumber: '0067', date: 'Dec 9, 2026', summary: summary)
+      mocks = { "GET #{advisories_url}" => { json: { content: { body: advisories + [advisory] } } } }
+      screen = render_with_font_retry(view: view, device: devices.fetch(device_name),
+                                      custom_fields: { table_type: 'advisories' }, mocks: mocks)
+      geometry = screen.evaluate(<<~JS)
+        (() => {
+          const title = document.querySelector('[data-ns-subject]');
+          const meta = title.nextElementSibling;
+          return {
+            title: title.innerText,
+            clipped: title.scrollHeight > title.clientHeight + 3,
+            dateVisible: meta.getBoundingClientRect().bottom <= document.querySelector('.view').getBoundingClientRect().bottom
+          };
+        })()
+      JS
+      expect(geometry['title']).to(extreme ? match(/(?:\.{3}|…)\z/) : eq(headline))
+      expect(geometry['clipped']).to be(false)
+      expect(geometry['dateVisible']).to be(true)
+      expect(screen).to have_text('Dec 9, 2026 · SA #0067')
     end
   end
 

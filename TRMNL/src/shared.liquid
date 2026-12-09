@@ -82,12 +82,10 @@
   .nutanix-flow-head { height: var(--table-small-thead-height); }
   .nutanix-flow-row.item { height: calc(var(--table-small-tbody-height) - 2px * var(--ui-scale)); }
   .nutanix-flow-row.item::after { content: none; }
+  /* Reserve the same headline height while TRMNL fits the table, before it clamps text. */
+  [data-ns-lead] > [data-ns-subject] { max-block-size: 3lh; overflow: hidden; overflow-wrap: anywhere; }
+  [data-ns-lead] > [data-ns-subject][data-clamp="2"] { max-block-size: 2lh; }
   .nutanix-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nutanix-headline {
-    max-block-size: 2lh;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
 </style>
 
 <div class="layout layout--col layout--top gap--none nutanix-view">
@@ -118,12 +116,12 @@
     {% else %}
       <div class="flex flex--col w--full grow h--min-0 {% if view == 'full' %}pt--2 gap--xsmall lg:gap--small{% else %}pt--1 gap--small{% endif %} {% if records.size > 1 and view == 'half_horizontal' %}landscape:grid landscape:grid--cols-2{% endif %}">
         <article class="inverse rounded--base flex flex--col flex--left gap--none px--3 lg:px--4 {% if view == 'full' %}py--1 lg:py--3 lg:landscape:py--2 no-shrink{% else %}py--2{% endif %} w--full w--min-0 self--start" data-ns-lead>
-          <div class="flex flex--row flex--between flex--center-y flex--wrap gap--xsmall w--full">
+          <div class="flex flex--row flex--between flex--center-y flex--wrap gap--xsmall w--full mb--1">
             <span class="label label--base lg:label--large text--bold" data-ns-order>{{ lead_label }}</span>
             <span class="label label--base label--outline">{{ lead.severity | default: lead.criticality | default: 'Unrated' | escape }}</span>
           </div>
-          <div class="title {% if view == 'full' %}title--xlarge lg:title--xxlarge{% elsif view == 'quadrant' %}title--base lg:title--large{% else %}title--large{% endif %} text--bold nutanix-headline my--1 w--full" data-ns-subject role="heading" aria-level="2">{% render 'nutanix_subject', entry: lead, mode: current_mode %}</div>
-          <div class="description description--large nutanix-line w--full">
+          <div class="title {% if view == 'full' %}title--xlarge lg:title--xxlarge{% elsif view == 'quadrant' %}title--base{% else %}title--base lg:title--large lg:portrait:title--base{% endif %} text--bold w--full" {% if view == 'full' %}data-clamp="2" data-clamp-lg-portrait="3"{% else %}data-clamp="3"{% endif %} data-ns-subject role="heading" aria-level="2">{% render 'nutanix_subject', entry: lead, mode: current_mode %}</div>
+          <div class="description description--large nutanix-line w--full mt--1">
             {% if current_mode == 'nxvd' %}
               {% if lead.cvss != blank %}<strong>CVSS <span data-ns-score>{{ lead.cvss | escape }}</span></strong> · {% endif %}
               {{ lead.product | escape }}{% if lead.package != blank %} · {{ lead.package | escape }}{% endif %}
@@ -180,29 +178,29 @@
               {% endunless %}
               <{{ row_tag }} data-ns-row{% if view == "full" %} class="item nutanix-flow-row gap--none p--0 w--full no-shrink" role="row"{% endif %}>
                 <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}>
-                  <div class="label label--base block pr--2 text--bold nutanix-line">{% render 'nutanix_subject', entry: entry, mode: current_mode %}</div>
+                  <div class="label label--base block pr--2 text--bold" data-clamp="1">{% render 'nutanix_subject', entry: entry, mode: current_mode %}</div>
                   {% if view == 'half_vertical' %}
-                    <div class="label label--base block pr--2 nutanix-line">
+                    <div class="label label--base block pr--2" data-clamp="1">
                       {{ details | escape }}
                     </div>
                   {% endif %}
                 </{{ cell_tag }}>
                 {% if view == 'full' %}
                   <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}>
-                    <div class="label label--base block pr--2 nutanix-line">{{ details | escape }}</div>
+                    <div class="label label--base block pr--2" data-clamp="1">{{ details | escape }}</div>
                   </{{ cell_tag }}>
                   {% if current_mode == 'nxvd' %}
-                    <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><div class="label label--base block pr--2 nutanix-line">{{ entry.fixed | escape }}</div></{{ cell_tag }}>
+                    <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><div class="label label--base block pr--2" data-clamp="1">{{ entry.fixed | escape }}</div></{{ cell_tag }}>
                   {% endif %}
                 {% endif %}
                 {% if current_mode == 'nxvd' %}
                   <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %} class="text--right"><span class="label label--base text--bold pr--2 {{ score_visibility }}">{{ entry.cvss | escape }}</span></{{ cell_tag }}>
                 {% elsif view == 'full' %}
-                  <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><span class="label label--base block pr--2 nutanix-line">#{{ entry.advisoryNumber | escape }}</span></{{ cell_tag }}>
+                  <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %}><span class="label label--base block pr--2" data-clamp="1">#{{ entry.advisoryNumber | escape }}</span></{{ cell_tag }}>
                 {% endif %}
                 <{{ cell_tag }}{% if view == "full" %} role="cell"{% endif %} class="text--right">
                   <div class="flex flex--row flex--right flex--center-y">
-                    <span class="label label--base nutanix-line w--min-0 {% if severity == 'Critical' %}label--filled{% else %}label--outline{% endif %}">{{ severity | escape }}</span>
+                    <span class="label label--base w--min-0 {% if severity == 'Critical' %}label--filled{% else %}label--outline{% endif %}" data-clamp="1">{{ severity | escape }}</span>
                   </div>
                 </{{ cell_tag }}>
               </{{ row_tag }}>
