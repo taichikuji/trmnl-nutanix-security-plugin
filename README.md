@@ -1,5 +1,7 @@
 # Nutanix Security
 
+[![TRMNL installs](https://badges.trmnl.us/badge/installs?recipe=547089)](https://trmnl.com/recipes/nutanix-security-547089)
+
 Read Nutanix security advisories and released vulnerability fixes on TRMNL. The plugin uses public Nutanix data and works without an API key.
 
 <a href="https://trmnl.com/recipes/nutanix-security-547089"><img width="150" alt="Works with TRMNL" src="https://trmnl.com/images/brand/badges/light/works-with-trmnl/trmnl-badge-works-with-light.svg" /></a>
